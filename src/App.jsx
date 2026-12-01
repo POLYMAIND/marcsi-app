@@ -176,13 +176,8 @@ function latestHealth(days) {
   return { night, hrv, full, workouts: days.reduce((n, d) => n + (Number(d.edzesek_szama) || 0), 0) };
 }
 
-function Ma({ polyos, garmin, am, errors, go }) {
+function Ma({ polyos, garmin, am, errors, go, draft, setDraft, doTask }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState({ szoveg: '', tipus: 'feladat', feladat_id: null });
-  const doTask = (t) => {
-    setDraft({ szoveg: `Végezd el ezt a feladatot: ${t.cim}${t.projekt ? ` (${t.projekt})` : ''}.`, tipus: 'feladat', feladat_id: t.id });
-    document.getElementById('uzenet')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
   const cel = polyos?.cel;
   const top = useMemo(() => topThree(polyos?.feladatok || []), [polyos]);
   const h = useMemo(() => latestHealth(garmin || []), [garmin]);
@@ -319,7 +314,7 @@ function Cel({ polyos, am, errors }) {
   );
 }
 
-function Feladatok({ polyos, errors }) {
+function Feladatok({ polyos, errors, onDo }) {
   const [tab, setTab] = useState('ma');
   const all = polyos?.feladatok || [];
   const groups = {
@@ -339,7 +334,7 @@ function Feladatok({ polyos, errors }) {
       </div>
       {errors.polyos && <Notice>{errors.polyos}</Notice>}
       <section className="card">
-        {rows.length ? <ul className="list first">{rows.map((t) => <TaskRow key={t.id} t={t} />)}</ul> : <p className="muted pad">{polyos ? 'Itt most nincs tétel.' : 'Betöltés…'}</p>}
+        {rows.length ? <ul className="list first">{rows.map((t) => <TaskRow key={t.id} t={t} onDo={onDo} />)}</ul> : <p className="muted pad">{polyos ? 'Itt most nincs tétel.' : 'Betöltés…'}</p>}
       </section>
       {tab === 'lejart' && polyos?.regi_lejart > 0 && <p className="foot">Ezen felül {polyos.regi_lejart} feladat 14 napnál régebben járt le.</p>}
     </>
@@ -424,7 +419,7 @@ function En({ garmin, errors }) {
 const WD = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
 const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-function Naptar({ polyos, errors }) {
+function Naptar({ polyos, errors, onDo }) {
   const today = polyos?.ma || isoOf(new Date());
   const [view, setView] = useState('het');
   const [sel, setSel] = useState(null);
@@ -482,7 +477,7 @@ function Naptar({ polyos, errors }) {
             {rows.map((t) => (
               <li key={t.id} className={`row${t.kesz ? ' is-done' : ''}`}>
                 <span className={`stripe${t.kesz ? ' done' : ''}`} aria-hidden="true" />
-                <div className="row-main"><div className="row-title">{t.cim}</div><div className="row-meta">{[t.projekt, t.allapot].filter(Boolean).join(' · ')}</div></div>
+                <div className="row-main"><div className="row-title">{t.cim}</div><div className="row-meta">{[t.projekt, t.allapot].filter(Boolean).join(' · ')}</div>{onDo && !t.kesz && <button className="chip-btn" onClick={() => onDo(t)}>Csináld meg</button>}</div>
                 {t.netto > 0 && <div className="row-sum">{ft(t.netto)}</div>}
               </li>
             ))}
@@ -501,6 +496,17 @@ export default function App() {
   const [garmin, setGarmin] = useState(null);
   const [am, setAm] = useState(null);
   const [errors, setErrors] = useState({});
+  const [draft, setDraft] = useState({ szoveg: '', tipus: 'feladat', feladat_id: null });
+  const [jump, setJump] = useState(0);
+  const doTask = useCallback((t) => {
+    setDraft({ szoveg: `Végezd el ezt a feladatot: ${t.cim}${t.projekt ? ` (${t.projekt})` : ''}.`, tipus: 'feladat', feladat_id: t.id });
+    setTab('ma');
+    setJump((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    if (!jump) return;
+    document.getElementById('uzenet')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [jump]);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -531,10 +537,10 @@ export default function App() {
   return (
     <div className="app">
       <main className="screen">
-        {tab === 'ma' && <Ma polyos={polyos} garmin={garmin} am={am} errors={errors} go={setTab} />}
-        {tab === 'naptar' && <Naptar polyos={polyos} errors={errors} />}
+        {tab === 'ma' && <Ma polyos={polyos} garmin={garmin} am={am} errors={errors} go={setTab} draft={draft} setDraft={setDraft} doTask={doTask} />}
+        {tab === 'naptar' && <Naptar polyos={polyos} errors={errors} onDo={doTask} />}
         {tab === 'cel' && <Cel polyos={polyos} am={am} errors={errors} />}
-        {tab === 'feladatok' && <Feladatok polyos={polyos} errors={errors} />}
+        {tab === 'feladatok' && <Feladatok polyos={polyos} errors={errors} onDo={doTask} />}
         {tab === 'en' && <En garmin={garmin} errors={errors} />}
         <button className="link" onClick={() => supabase.auth.signOut()}>Kilépés</button>
       </main>
