@@ -4,11 +4,13 @@ import { supabase, loadPolyos, loadGarmin, loadAm, ft, int, dec, has, longDate, 
 const ICONS = {
   ma: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>,
   cel: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.2" /></>,
+  naptar: <><rect x="3.5" y="5" width="17" height="15" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></>,
   feladatok: <><path d="M9 6h11M9 12h11M9 18h11" /><path d="M3.5 6l1 1 2-2M3.5 12l1 1 2-2M3.5 18l1 1 2-2" /></>,
   en: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />,
 };
 const TABS = [
   { id: 'ma', label: 'Ma' },
+  { id: 'naptar', label: 'Naptár' },
   { id: 'cel', label: 'Cél' },
   { id: 'feladatok', label: 'Feladatok' },
   { id: 'en', label: 'Én' },
@@ -348,6 +350,79 @@ function En({ garmin, errors }) {
   );
 }
 
+const WD = ['H', 'K', 'Sze', 'Cs', 'P', 'Szo', 'V'];
+const isoOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+function Naptar({ polyos, errors }) {
+  const today = polyos?.ma || isoOf(new Date());
+  const [view, setView] = useState('het');
+  const [sel, setSel] = useState(null);
+  const picked = sel || today;
+  const byDay = useMemo(() => {
+    const m = new Map();
+    for (const t of polyos?.naptar || []) m.set(t.nap, [...(m.get(t.nap) || []), t]);
+    return m;
+  }, [polyos]);
+  const cells = useMemo(() => {
+    const first = new Date(`${today.slice(0, 7)}-01T12:00:00`);
+    const start = new Date(first);
+    start.setDate(first.getDate() - ((first.getDay() + 6) % 7));
+    const last = new Date(first.getFullYear(), first.getMonth() + 1, 0, 12);
+    const weeks = Math.ceil((((first.getDay() + 6) % 7) + last.getDate()) / 7);
+    return Array.from({ length: weeks * 7 }, (_, i) => {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      const iso = isoOf(d);
+      const rows = byDay.get(iso) || [];
+      return { iso, num: d.getDate(), wd: WD[i % 7], inMonth: iso.slice(0, 7) === today.slice(0, 7), open: rows.filter((r) => !r.kesz).length, done: rows.filter((r) => r.kesz).length };
+    });
+  }, [today, byDay]);
+  const idx = Math.max(0, cells.findIndex((c) => c.iso === picked));
+  const week = cells.slice(Math.floor(idx / 7) * 7, Math.floor(idx / 7) * 7 + 7);
+  const rows = byDay.get(picked) || [];
+  const Day = ({ c, big }) => (
+    <button className={`day${big ? ' big-day' : ''}${c.inMonth ? '' : ' out'}${c.iso === today ? ' today' : ''}`} aria-pressed={c.iso === picked} aria-label={`${longDate(c.iso)} ${c.open + c.done} tétel`} onClick={() => setSel(c.iso)}>
+      {big && <span className="day-wd">{c.wd}</span>}
+      <span className="day-num">{c.num}</span>
+      <span className="dots"><i className={c.open ? 'dot open' : 'dot'} /><i className={c.done ? 'dot done' : 'dot'} /></span>
+    </button>
+  );
+  return (
+    <>
+      <Header over={`${today.slice(0, 4)}. ${monthName(today).toLowerCase()}`} title="Naptár" />
+      <div className="seg" role="group" aria-label="Nézet">
+        <button aria-pressed={view === 'het'} onClick={() => setView('het')}>Hét</button>
+        <button aria-pressed={view === 'honap'} onClick={() => setView('honap')}>Hónap</button>
+      </div>
+      {errors.polyos && <Notice>{errors.polyos}</Notice>}
+      {view === 'het' ? (
+        <div className="card cal" role="group" aria-label="A hét napjai"><div className="cal-grid">{week.map((c) => <Day key={c.iso} c={c} big />)}</div></div>
+      ) : (
+        <div className="card cal">
+          <div className="cal-grid cal-head" aria-hidden="true">{WD.map((w) => <span key={w}>{w}</span>)}</div>
+          <div className="cal-grid" role="group" aria-label="A hónap napjai">{cells.map((c) => <Day key={c.iso} c={c} />)}</div>
+        </div>
+      )}
+      <div className="legend"><span><i className="dot open" />nyitott PolyOS-feladat</span><span><i className="dot done" />kész</span></div>
+      <section className="card">
+        <div className="between"><h2 className="h2 cap">{longDate(picked)}</h2><span className="muted">{rows.length ? `${rows.length} tétel` : ''}</span></div>
+        {rows.length ? (
+          <ul className="list">
+            {rows.map((t) => (
+              <li key={t.id} className={`row${t.kesz ? ' is-done' : ''}`}>
+                <span className={`stripe${t.kesz ? ' done' : ''}`} aria-hidden="true" />
+                <div className="row-main"><div className="row-title">{t.cim}</div><div className="row-meta">{[t.projekt, t.allapot].filter(Boolean).join(' · ')}</div></div>
+                {t.netto > 0 && <div className="row-sum">{ft(t.netto)}</div>}
+              </li>
+            ))}
+          </ul>
+        ) : <p className="muted pad">{polyos ? 'Erre a napra nincs PolyOS-határidő.' : 'Betöltés…'}</p>}
+      </section>
+      <p className="foot">Egyelőre a PolyOS-határidők látszanak. A Google Naptár és a Sikermaker tételei később kerülnek ide.</p>
+    </>
+  );
+}
+
 export default function App() {
   const [session, setSession] = useState(undefined);
   const [tab, setTab] = useState('ma');
@@ -386,6 +461,7 @@ export default function App() {
     <div className="app">
       <main className="screen">
         {tab === 'ma' && <Ma polyos={polyos} garmin={garmin} am={am} errors={errors} go={setTab} />}
+        {tab === 'naptar' && <Naptar polyos={polyos} errors={errors} />}
         {tab === 'cel' && <Cel polyos={polyos} am={am} errors={errors} />}
         {tab === 'feladatok' && <Feladatok polyos={polyos} errors={errors} />}
         {tab === 'en' && <En garmin={garmin} errors={errors} />}
