@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase, loadPolyos, loadGarmin, loadAm, ft, int, dec, has, longDate, shortDate, dayLetter, monthName, HRV_ALLAPOT } from './lib.js';
+import { supabase, loadPolyos, loadGarmin, loadAm, sendInstruction, loadInstructions, ALLAPOT, ft, int, dec, has, longDate, shortDate, dayLetter, monthName, HRV_ALLAPOT } from './lib.js';
 
 const ICONS = {
   ma: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>,
@@ -97,15 +97,72 @@ function taskMeta(t) {
   return [t.projekt, t.allapot === 'ügyfélre vár' ? 'ügyfélre vár' : when].filter(Boolean).join(' · ');
 }
 
-function TaskRow({ t }) {
+function TaskRow({ t, onDo }) {
   return (
     <li className="row">
       <div className="row-main">
         <div className="row-title">{t.cim}</div>
         <div className={`row-meta${t.mikor === 'lejárt' ? ' bad' : ''}`}>{taskMeta(t)}</div>
+        {onDo && <button className="chip-btn" onClick={() => onDo(t)}>Csináld meg</button>}
       </div>
       {t.netto > 0 && <div className="row-sum">{ft(t.netto)}</div>}
     </li>
+  );
+}
+
+function Uzenet({ draft, setDraft }) {
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState('');
+  const refresh = useCallback(() => loadInstructions().then(setRows).catch(() => {}), []);
+  useEffect(() => { refresh(); }, [refresh]);
+  const waiting = rows.some((r) => r.allapot === 'uj' || r.allapot === 'folyamatban');
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const t = setInterval(refresh, 20000);
+    return () => clearInterval(t);
+  }, [waiting, refresh]);
+  const send = async (e) => {
+    e.preventDefault();
+    const szoveg = draft.szoveg.trim();
+    if (!szoveg || busy) return;
+    setBusy(true);
+    setNote('');
+    try {
+      const r = await sendInstruction({ szoveg, tipus: draft.tipus, feladat_id: draft.feladat_id });
+      setNote(r.elinditva ? 'Elküldve, már dolgozom rajta. Pár perc, és itt lesz az eredmény.' : 'Sorba tettem. Az azonnali indítás még nincs bekötve, ezért csak a következő futáskor veszem fel.');
+      setDraft({ szoveg: '', tipus: draft.tipus, feladat_id: null });
+      refresh();
+    } catch (err) {
+      setNote(err.message);
+    }
+    setBusy(false);
+  };
+  return (
+    <section className="card" id="uzenet">
+      <h2 className="h2">Üzenet Claude-nak</h2>
+      <form onSubmit={send} className="msg-form">
+        <div className="seg" role="group" aria-label="Mit kérsz">
+          <button type="button" aria-pressed={draft.tipus === 'feladat'} onClick={() => setDraft({ ...draft, tipus: 'feladat' })}>Feladat</button>
+          <button type="button" aria-pressed={draft.tipus === 'tanacs'} onClick={() => setDraft({ ...draft, tipus: 'tanacs', feladat_id: null })}>Üzleti tanács</button>
+        </div>
+        <label htmlFor="msg" className="label">{draft.tipus === 'tanacs' ? 'Mit kérdezel?' : 'Mit csináljak meg?'}</label>
+        <textarea id="msg" className="input area" rows={3} value={draft.szoveg} onChange={(e) => setDraft({ ...draft, szoveg: e.target.value })} maxLength={4000} />
+        <button type="submit" className="primary" disabled={busy || !draft.szoveg.trim()}>{busy ? 'Küldöm…' : 'Küldés'}</button>
+        {note && <p className="muted" role="status">{note}</p>}
+      </form>
+      {rows.length > 0 && (
+        <ul className="list">
+          {rows.map((r) => (
+            <li key={r.id} className="msg">
+              <div className="between top"><div className="row-title">{r.szoveg.length > 110 ? `${r.szoveg.slice(0, 110)}…` : r.szoveg}</div><span className={`state s-${r.allapot}`}>{ALLAPOT[r.allapot] || r.allapot}</span></div>
+              {r.eredmeny && <p className="result">{r.eredmeny}</p>}
+              {r.link && /^https:\/\//.test(r.link) && <a className="link-a" href={r.link} target="_blank" rel="noopener noreferrer">Megnyitás</a>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -121,6 +178,11 @@ function latestHealth(days) {
 
 function Ma({ polyos, garmin, am, errors, go }) {
   const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState({ szoveg: '', tipus: 'feladat', feladat_id: null });
+  const doTask = (t) => {
+    setDraft({ szoveg: `Végezd el ezt a feladatot: ${t.cim}${t.projekt ? ` (${t.projekt})` : ''}.`, tipus: 'feladat', feladat_id: t.id });
+    document.getElementById('uzenet')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
   const cel = polyos?.cel;
   const top = useMemo(() => topThree(polyos?.feladatok || []), [polyos]);
   const h = useMemo(() => latestHealth(garmin || []), [garmin]);
@@ -158,8 +220,10 @@ function Ma({ polyos, garmin, am, errors, go }) {
 
       <section className="card">
         <h2 className="h2">A 3 legfontosabb</h2>
-        {top.length ? <ul className="list">{top.map((t) => <TaskRow key={t.id} t={t} />)}</ul> : <p className="muted pad">{polyos ? 'Mára nincs sürgős tétel.' : 'Betöltés…'}</p>}
+        {top.length ? <ul className="list">{top.map((t) => <TaskRow key={t.id} t={t} onDo={doTask} />)}</ul> : <p className="muted pad">{polyos ? 'Mára nincs sürgős tétel.' : 'Betöltés…'}</p>}
       </section>
+
+      <Uzenet draft={draft} setDraft={setDraft} />
 
       {lines.length > 0 && (
         <section className="card">

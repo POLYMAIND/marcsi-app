@@ -159,3 +159,15 @@ button.card { cursor: pointer; }
 .bars-wrap .target { position: absolute; left: 0; right: 0; border-top: 2px dashed #b9b0b4; }
 .bars-wrap .target span { position: absolute; right: 0; bottom: 4px; font-size: 11px; font-weight: 700; color: var(--muted); background: rgba(255, 255, 255, 0.85); padding: 0 4px; border-radius: 4px; }
 .bars { margin-top: 30px; }
+
+.chip-btn { align-self: flex-start; margin-top: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 12px; background: #fce3db; color: var(--accent-ink); font-size: 13px; font-weight: 800; cursor: pointer; }
+.msg-form { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.area { height: auto; padding: 12px 14px; resize: vertical; min-height: 84px; line-height: 22px; font-family: inherit; }
+.msg { padding: 12px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.between.top { align-items: flex-start; }
+.state { flex-shrink: 0; font-size: 12px; font-weight: 800; border-radius: 9px; padding: 3px 8px; background: #f3e8e6; color: var(--muted); white-space: nowrap; }
+.state.s-kesz { background: #e3f4e8; color: #1b6e3c; }
+.state.s-rad_var { background: #fff1e0; color: #7a3e00; }
+.state.s-hiba { background: #fde7e4; color: var(--bad); }
+.result { margin: 0; font-size: 14px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.link-a { color: var(--accent-ink); font-size: 14px; font-weight: 700; min-height: 32px; display: inline-flex; align-items: center; }

@@ -65,3 +65,21 @@ export const monthName = (ym) => {
   return m.charAt(0).toUpperCase() + m.slice(1);
 };
 export const HRV_ALLAPOT = { BALANCED: 'kiegyensúlyozott', UNBALANCED: 'kiegyensúlyozatlan', LOW: 'alacsony', POOR: 'gyenge' };
+
+export async function sendInstruction({ szoveg, tipus = 'feladat', feladat_id = null }) {
+  const { data, error } = await supabase.functions.invoke('utasitas', { body: { szoveg, tipus, feladat_id, forras: 'app' } });
+  if (error || !data || data.error) throw new Error((data && data.error) || 'Az üzenetet most nem sikerült elküldeni.');
+  return data;
+}
+
+export async function loadInstructions() {
+  const { data, error } = await supabase
+    .from('utasitasok')
+    .select('id, szoveg, tipus, allapot, eredmeny, link, letrehozva')
+    .order('letrehozva', { ascending: false })
+    .limit(6);
+  if (error) throw new Error('Az üzenetek most nem érhetők el.');
+  return data || [];
+}
+
+export const ALLAPOT = { uj: 'sorban áll', folyamatban: 'dolgozom rajta', kesz: 'kész', rad_var: 'rád vár', hiba: 'nem sikerült' };
