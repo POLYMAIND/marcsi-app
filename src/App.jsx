@@ -16,6 +16,8 @@ const TABS = [
   { id: 'en', label: 'Én' },
 ];
 
+const SLEEP_GOAL = 8;
+
 function Icon({ name }) {
   return (
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -24,14 +26,14 @@ function Icon({ name }) {
   );
 }
 
-function Ring({ plan, done, label }) {
+function Ring({ plan, done, label, color = '#E86F5A', soft = '#FCD9C9' }) {
   const c = 2 * Math.PI * 19;
   const clamp = (v) => Math.max(0, Math.min(1, v || 0));
   return (
     <svg width="48" height="48" viewBox="0 0 48 48" role="img" aria-label={label}>
-      <circle cx="24" cy="24" r="19" fill="none" stroke="#E5E5EA" strokeWidth="6" />
-      {plan > 0 && <circle cx="24" cy="24" r="19" fill="none" stroke="#9CC8FF" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${clamp(plan) * c} ${c}`} transform="rotate(-90 24 24)" />}
-      {done > 0 && <circle cx="24" cy="24" r="19" fill="none" stroke="#0066CC" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${clamp(done) * c} ${c}`} transform="rotate(-90 24 24)" />}
+      <circle cx="24" cy="24" r="19" fill="none" stroke="#F3E8E6" strokeWidth="6" />
+      {plan > 0 && <circle cx="24" cy="24" r="19" fill="none" stroke={soft} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${clamp(plan) * c} ${c}`} transform="rotate(-90 24 24)" />}
+      {done > 0 && <circle cx="24" cy="24" r="19" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${clamp(done) * c} ${c}`} transform="rotate(-90 24 24)" />}
     </svg>
   );
 }
@@ -143,7 +145,7 @@ function Ma({ polyos, garmin, am, errors, go }) {
         </button>
         <button className="card goal" onClick={() => go('cel')}>
           <div className="goal-top">
-            <Ring plan={0} done={am ? am.osszeg / am.cel_also : 0} label="Az Andor Marcsi-cél állása" />
+            <Ring plan={0} done={am ? am.osszeg / am.cel_also : 0} label="Az Andor Marcsi-cél állása" color="#D9588A" />
             <div>
               <div className="label">Andor Marcsi</div>
               <div className="pct">{am ? `${Math.round((am.osszeg / am.cel_also) * 100)}%` : '–'}</div>
@@ -171,7 +173,7 @@ function Ma({ polyos, garmin, am, errors, go }) {
 
       {errors.garmin && <Notice>{errors.garmin}</Notice>}
       <button className="card strip" onClick={() => go('en')}>
-        <div><div className="label c-sleep">Alvás</div><div className="big">{h ? `${dec(h.night.alvas_ora)} ó` : '–'}</div></div>
+        <div><div className="label c-sleep">Alvás</div><div className={`big${h && Number(h.night.alvas_ora) >= SLEEP_GOAL ? ' good' : ''}`}>{h ? `${dec(h.night.alvas_ora)} ó` : '–'}</div></div>
         <div className="mid"><div className="label c-hrv">HRV</div><div className="big">{h ? `${int(h.hrv.hrv_heti_atlag)} ms` : '–'}</div></div>
         <div><div className="label c-steps">Lépés</div><div className="big">{h ? int(h.full.lepes) : '–'}</div></div>
       </button>
@@ -212,7 +214,7 @@ function Cel({ polyos, am, errors }) {
               {(cel?.projektek || []).map((p) => (
                 <li key={p.projekt} className="proj">
                   <div className="proj-top"><span className="row-title">{p.projekt}</span><span className="row-sum">{ft(p.netto)}</span></div>
-                  <div className="proj-bar"><div style={{ width: `${Math.round((p.netto / max) * 100)}%`, background: p.kesz >= p.netto ? '#0066CC' : '#9CC8FF' }} /></div>
+                  <div className="proj-bar"><div style={{ width: `${Math.round((p.netto / max) * 100)}%`, background: p.kesz >= p.netto ? '#E86F5A' : '#FCD9C9' }} /></div>
                   <div className="row-meta">{p.kesz >= p.netto ? 'kész' : p.kesz > 0 ? `ebből kész: ${ft(p.kesz)}` : 'nyitott'}</div>
                 </li>
               ))}
@@ -226,7 +228,7 @@ function Cel({ polyos, am, errors }) {
             <div className="label">Andor Marcsi EV · az andormarcsi.hu oktatási bevétele</div>
             <div className="hero"><span className="huge">{am ? int(am.osszeg) : '–'}</span><span className="hero-of">/ {am ? int(am.cel_also) : '–'} Ft</span></div>
             <div className="bar" role="img" aria-label="Az alsó cél teljesült része">
-              <div className="bar-b" style={{ width: `${am ? Math.min(100, (am.osszeg / am.cel_also) * 100) : 0}%`, background: '#B45309' }} />
+              <div className="bar-b" style={{ width: `${am ? Math.min(100, (am.osszeg / am.cel_also) * 100) : 0}%`, background: '#D9588A' }} />
             </div>
             <div className="grid3">
               <div><div className="label">Vásárlás</div><div className="mid-num">{am ? int(am.db) : '–'}</div></div>
@@ -284,7 +286,8 @@ function En({ garmin, errors }) {
   const days = garmin || [];
   const h = latestHealth(days);
   const sleep = days.filter((d) => has(d.alvas_ora));
-  const maxSleep = Math.max(8, ...sleep.map((d) => Number(d.alvas_ora)));
+  const maxSleep = Math.max(SLEEP_GOAL, ...sleep.map((d) => Number(d.alvas_ora)));
+  const sleepOk = h ? Number(h.night.alvas_ora) >= SLEEP_GOAL : false;
   const hrv = h?.hrv;
   const band = hrv && has(hrv.hrv_sav_also) && has(hrv.hrv_sav_felso);
   const lo = band ? Number(hrv.hrv_sav_also) : 0;
@@ -302,16 +305,20 @@ function En({ garmin, errors }) {
         <>
           <section className="card">
             <div className="between">
-              <div><div className="label c-sleep">Alvás · {shortDate(h.night.datum)}</div><div className="huge">{dec(h.night.alvas_ora)} óra</div></div>
+              <div><div className="label c-sleep">Alvás · {shortDate(h.night.datum)}</div><div className={`huge${sleepOk ? ' good' : ''}`}>{dec(h.night.alvas_ora)} óra</div></div>
+              <div className={`goal-note${sleepOk ? ' good' : ''}`}>{sleepOk ? 'megvan a 8 óra' : <>a 8 órához<br />{dec(SLEEP_GOAL - Number(h.night.alvas_ora))} óra hiányzik</>}</div>
             </div>
-            <div className="bars" role="img" aria-label={`Alvás naponta: ${sleep.map((d) => `${dayLetter(d.datum)} ${dec(d.alvas_ora)} óra`).join(', ')}`}>
-              {sleep.map((d) => (
-                <div key={d.datum} className="bar-col">
-                  <div className="bar-val">{dec(d.alvas_ora)}</div>
-                  <div className="bar-fill" style={{ height: `${Math.round((Number(d.alvas_ora) / maxSleep) * 56)}px`, background: d.datum === h.night.datum ? '#4F46C8' : '#C9C4F5' }} />
-                  <div className="bar-day">{dayLetter(d.datum)}</div>
-                </div>
-              ))}
+            <div className="bars-wrap">
+              <div className="target" style={{ bottom: `${17 + Math.round((SLEEP_GOAL / maxSleep) * 56)}px` }} aria-hidden="true"><span>8 óra</span></div>
+              <div className="bars" role="img" aria-label={`Alvás naponta a 8 órás célhoz képest: ${sleep.map((d) => `${dayLetter(d.datum)} ${dec(d.alvas_ora)} óra`).join(', ')}`}>
+                {sleep.map((d) => (
+                  <div key={d.datum} className="bar-col">
+                    <div className="bar-val">{dec(d.alvas_ora)}</div>
+                    <div className="bar-fill" style={{ height: `${Math.round((Number(d.alvas_ora) / maxSleep) * 56)}px`, background: Number(d.alvas_ora) >= SLEEP_GOAL ? '#1B7A3D' : d.datum === h.night.datum ? '#D9588A' : '#F6CADB' }} />
+                    <div className="bar-day">{dayLetter(d.datum)}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </section>
 
