@@ -8,7 +8,17 @@ const MARCSI_KEY = 'sb_publishable_V3Ondr0d6ueEBi9JZNt3RA_-SB1rEPO';
 // PolyOS: csak olvasó függvény, amely a fenti belépést ellenőrzi.
 const POLYOS_FN = 'https://ckgzeacerxfdrfvdeooo.supabase.co/functions/v1/marcsi-app-adat';
 
+// andormarcsi.hu: csak olvasó függvény a havi oktatási bevételhez, ugyanezzel a belépéssel.
+const AM_FN = 'https://ybwlaymgycawfjystdbc.supabase.co/functions/v1/marcsi-app-bevetel';
+
 export const supabase = createClient(MARCSI_URL, MARCSI_KEY);
+
+export async function loadAm(token) {
+  const res = await fetch(AM_FN, { headers: { Authorization: `Bearer ${token}` } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'Az andormarcsi.hu bevétele most nem érhető el.');
+  return body;
+}
 
 export async function loadPolyos(token) {
   const res = await fetch(POLYOS_FN, { headers: { Authorization: `Bearer ${token}` } });

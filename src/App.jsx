@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { supabase, loadPolyos, loadGarmin, ft, int, dec, has, longDate, shortDate, dayLetter, monthName, HRV_ALLAPOT } from './lib.js';
+import { supabase, loadPolyos, loadGarmin, loadAm, ft, int, dec, has, longDate, shortDate, dayLetter, monthName, HRV_ALLAPOT } from './lib.js';
 
 const ICONS = {
   ma: <><circle cx="12" cy="12" r="4" /><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4" /></>,
@@ -115,7 +115,7 @@ function latestHealth(days) {
   return { night, hrv, full, workouts: days.reduce((n, d) => n + (Number(d.edzesek_szama) || 0), 0) };
 }
 
-function Ma({ polyos, garmin, errors, go }) {
+function Ma({ polyos, garmin, am, errors, go }) {
   const [open, setOpen] = useState(false);
   const cel = polyos?.cel;
   const top = useMemo(() => topThree(polyos?.feladatok || []), [polyos]);
@@ -141,13 +141,13 @@ function Ma({ polyos, garmin, errors, go }) {
         </button>
         <button className="card goal" onClick={() => go('cel')}>
           <div className="goal-top">
-            <Ring plan={0} done={0} label="Az Andor Marcsi-cél állása, még nincs adat" />
+            <Ring plan={0} done={am ? am.osszeg / am.cel_also : 0} label="Az Andor Marcsi-cél állása" />
             <div>
               <div className="label">Andor Marcsi</div>
-              <div className="pct">–</div>
+              <div className="pct">{am ? `${Math.round((am.osszeg / am.cel_also) * 100)}%` : '–'}</div>
             </div>
           </div>
-          <div className="big">nincs bekötve</div>
+          <div className="big">{am ? ft(am.osszeg) : '–'}</div>
           <div className="muted">cél: 1–1,5 millió Ft</div>
         </button>
       </div>
@@ -177,7 +177,7 @@ function Ma({ polyos, garmin, errors, go }) {
   );
 }
 
-function Cel({ polyos, errors }) {
+function Cel({ polyos, am, errors }) {
   const [tab, setTab] = useState('poly');
   const cel = polyos?.cel;
   const max = Math.max(1, ...(cel?.projektek || []).map((p) => p.netto));
@@ -218,11 +218,34 @@ function Cel({ polyos, errors }) {
           </section>
         </>
       ) : (
-        <section className="card">
-          <div className="label">Andor Marcsi EV · oktatásból</div>
-          <div className="hero"><span className="huge">–</span></div>
-          <p className="muted">Cél: havi 1 000 000–1 500 000 Ft. A bevétel forrása (Billingo vagy az andormarcsi.hu) még nincs bekötve, ezért itt egyelőre nincs szám.</p>
-        </section>
+        <>
+          {errors.am && <Notice>{errors.am}</Notice>}
+          <section className="card">
+            <div className="label">Andor Marcsi EV · az andormarcsi.hu oktatási bevétele</div>
+            <div className="hero"><span className="huge">{am ? int(am.osszeg) : '–'}</span><span className="hero-of">/ {am ? int(am.cel_also) : '–'} Ft</span></div>
+            <div className="bar" role="img" aria-label="Az alsó cél teljesült része">
+              <div className="bar-b" style={{ width: `${am ? Math.min(100, (am.osszeg / am.cel_also) * 100) : 0}%`, background: '#B45309' }} />
+            </div>
+            <div className="grid3">
+              <div><div className="label">Vásárlás</div><div className="mid-num">{am ? int(am.db) : '–'}</div></div>
+              <div><div className="label">Alsó cél</div><div className="mid-num">{am ? int(am.cel_also) : '–'}</div></div>
+              <div><div className="label">Felső cél</div><div className="mid-num">{am ? int(am.cel_felso) : '–'}</div></div>
+            </div>
+          </section>
+          <section className="card">
+            <h2 className="h2">Hónapok</h2>
+            <ul className="list">
+              {(am?.honapok || []).slice().reverse().map((m) => (
+                <li key={m.honap} className="row">
+                  <div className="row-main"><div className="row-title">{monthName(m.honap)}</div><div className="row-meta">{m.db} kiállított számla</div></div>
+                  <div className="row-sum">{ft(m.osszeg)}</div>
+                </li>
+              ))}
+            </ul>
+            {am && !am.honapok.length && <p className="muted pad">Az elmúlt 100 napban nem volt kiállított számla.</p>}
+          </section>
+          <p className="foot">A weboldalon kiállított számlák összege, a számlán szereplő végösszeggel.</p>
+        </>
       )}
     </>
   );
@@ -330,6 +353,7 @@ export default function App() {
   const [tab, setTab] = useState('ma');
   const [polyos, setPolyos] = useState(null);
   const [garmin, setGarmin] = useState(null);
+  const [am, setAm] = useState(null);
   const [errors, setErrors] = useState({});
 
   useEffect(() => {
@@ -341,10 +365,11 @@ export default function App() {
   const token = session?.access_token;
   const load = useCallback(async () => {
     if (!token) return;
-    const [p, g] = await Promise.allSettled([loadPolyos(token), loadGarmin()]);
+    const [p, g, a] = await Promise.allSettled([loadPolyos(token), loadGarmin(), loadAm(token)]);
     if (p.status === 'fulfilled') setPolyos(p.value);
     if (g.status === 'fulfilled') setGarmin(g.value);
-    setErrors({ polyos: p.status === 'rejected' ? p.reason.message : '', garmin: g.status === 'rejected' ? g.reason.message : '' });
+    if (a.status === 'fulfilled') setAm(a.value);
+    setErrors({ polyos: p.status === 'rejected' ? p.reason.message : '', garmin: g.status === 'rejected' ? g.reason.message : '', am: a.status === 'rejected' ? a.reason.message : '' });
   }, [token]);
 
   useEffect(() => {
@@ -360,8 +385,8 @@ export default function App() {
   return (
     <div className="app">
       <main className="screen">
-        {tab === 'ma' && <Ma polyos={polyos} garmin={garmin} errors={errors} go={setTab} />}
-        {tab === 'cel' && <Cel polyos={polyos} errors={errors} />}
+        {tab === 'ma' && <Ma polyos={polyos} garmin={garmin} am={am} errors={errors} go={setTab} />}
+        {tab === 'cel' && <Cel polyos={polyos} am={am} errors={errors} />}
         {tab === 'feladatok' && <Feladatok polyos={polyos} errors={errors} />}
         {tab === 'en' && <En garmin={garmin} errors={errors} />}
         <button className="link" onClick={() => supabase.auth.signOut()}>Kilépés</button>
